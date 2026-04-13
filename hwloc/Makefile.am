@@ -107,6 +107,7 @@ endif
 endif HWLOC_HAVE_NVML
 
 if HWLOC_HAVE_RSMI
+sources += rsmi-interop.c amdsmi-gpu-enumerate.c
 if HWLOC_RSMI_BUILD_STATIC
 sources += topology-rsmi.c
 else

@@ -43,6 +43,7 @@ noinst_HEADERS = \
         private/xml.h \
         private/components.h \
         private/internal-components.h \
+        private/amdsmi-gpu-enumerate.h \
         private/cpuid-x86.h \
         private/windows.h
 

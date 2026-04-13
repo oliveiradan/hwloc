@@ -271,10 +271,10 @@ if test "x$hwloc_rsmi_happy" = xyes -a "x$hwloc_rsmi_warning" = xyes; then
     cat <<EOF
 
 ************************************************************************
-WARNING: The AMD ROCm SMI library was detected with link options
+WARNING: The AMD SMI library was detected with link options
 $HWLOC_RSMI_LIBS $HWLOC_RSMI_LDFLAGS
 but programs linked against it cannot run.
-This often indicates that the ROCm SMI lib path is missing in
+This often indicates that the AMD SMI lib path is missing in
 ld.so.conf and LD_LIBRARY_PATH. If unneeded, this dependency may
 be removed from hwloc by passing --disable-rsmi to configure.
 ************************************************************************
@@ -301,7 +301,7 @@ EOF
 fi
 if test "x$hwloc_rsmi_status" != x; then
   cat <<EOF
-ROCm SMI status:             $hwloc_rsmi_status
+AMD SMI (rsmi component) status: $hwloc_rsmi_status
 EOF
 fi
 cat <<EOF

@@ -8,10 +8,46 @@
 
 #include <stdio.h>
 #include <assert.h>
-#include <rocm_smi/rocm_smi.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <amd_smi/amdsmi.h>
 
 #include "hwloc.h"
 #include "hwloc/rsmi.h"
+
+/* Match device count with hwloc/amdsmi-gpu-enumerate.c ordering (no private header in this test). */
+static unsigned
+amdsmi_count_gpu_devices(void)
+{
+  amdsmi_status_t ret;
+  uint32_t socket_count = 0;
+  amdsmi_socket_handle *sockets = NULL;
+  unsigned total = 0;
+  uint32_t s;
+
+  ret = amdsmi_get_socket_handles(&socket_count, NULL);
+  if (ret != AMDSMI_STATUS_SUCCESS || !socket_count)
+    return 0;
+  sockets = malloc(sizeof(*sockets) * socket_count);
+  if (!sockets)
+    return 0;
+  ret = amdsmi_get_socket_handles(&socket_count, sockets);
+  if (ret != AMDSMI_STATUS_SUCCESS) {
+    free(sockets);
+    return 0;
+  }
+  for (s = 0; s < socket_count; s++) {
+    uint32_t pc = 0;
+    ret = amdsmi_get_processor_handles(sockets[s], &pc, NULL);
+    if (ret != AMDSMI_STATUS_SUCCESS) {
+      free(sockets);
+      return 0;
+    }
+    total += (unsigned) pc;
+  }
+  free(sockets);
+  return total;
+}
 
 /* check the RSMI helpers */
 
@@ -20,8 +56,8 @@ static int check_rsmi_backend(hwloc_topology_t topology)
   struct hwloc_infos_s *infos = hwloc_topology_get_infos(topology);
   unsigned i;
   for(i=0; i<infos->count; i++)
-    if (!strcmp(infos->array[i].name, "Backend")
-        && !strcmp(infos->array[i].value, "RSMI"))
+      if (!strcmp(infos->array[i].name, "Backend")
+        && !strcmp(infos->array[i].value, "AMDSMI"))
       return 1;
   return 0;
 }
@@ -29,25 +65,24 @@ static int check_rsmi_backend(hwloc_topology_t topology)
 int main(void)
 {
   hwloc_topology_t topology;
-  rsmi_status_t ret;
+  amdsmi_status_t ret;
   unsigned count, i;
   int has_rsmi_backend;
   int err = 0;
 
-  rsmi_init(0);
-
-  ret = rsmi_num_monitor_devices(&count);
-  if (RSMI_STATUS_SUCCESS != ret || !count) {
-    rsmi_shut_down();
-    if (RSMI_STATUS_SUCCESS != ret) {
-      fprintf(stderr, "Failed to get device count\n");
-      return -1;
-    } else {
-      fprintf(stderr, "No GPU available\n");
-      return 0;
-    }
+  ret = amdsmi_init((uint64_t) AMDSMI_INIT_AMD_GPUS);
+  if (ret != AMDSMI_STATUS_SUCCESS) {
+    fprintf(stderr, "amdsmi_init failed\n");
+    return -1;
   }
-  printf("rsmi_num_monitor_devices found %u devices\n", count);
+
+  count = amdsmi_count_gpu_devices();
+  if (!count) {
+    amdsmi_shut_down();
+    fprintf(stderr, "No GPU enumerated via AMD SMI\n");
+    return 0;
+  }
+  printf("AMD SMI enumerated %u GPU devices\n", count);
 
   hwloc_topology_init(&topology);
   hwloc_topology_set_io_types_filter(topology, HWLOC_TYPE_FILTER_KEEP_IMPORTANT);
@@ -97,7 +132,7 @@ int main(void)
 
   hwloc_topology_destroy(topology);
 
-  rsmi_shut_down();
+  amdsmi_shut_down();
 
   return err;
 }

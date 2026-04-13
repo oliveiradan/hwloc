@@ -161,11 +161,9 @@ libhwloc_port_nvml_la_CPPFLAGS = $(common_CPPFLAGS) \
         -I$(HWLOC_top_srcdir)/tests/hwloc/ports/include/nvml \
         -DHAVE_DECL_NVMLDEVICEGETMAXPCIELINKGENERATION=1
 
-nodist_libhwloc_port_rsmi_la_SOURCES = topology-rsmi.c
-libhwloc_port_rsmi_la_SOURCES = \
-        include/rsmi/rocm_smi/rocm_smi.h
+nodist_libhwloc_port_rsmi_la_SOURCES = topology-rsmi.c amdsmi-gpu-enumerate.c
 libhwloc_port_rsmi_la_CPPFLAGS = $(common_CPPFLAGS) \
-        -I$(HWLOC_top_srcdir)/tests/hwloc/ports/include/rsmi
+        -I$(HWLOC_top_srcdir)/contrib/amdsmi/include
 
 nodist_libhwloc_port_levelzero_la_SOURCES = topology-levelzero.c
 libhwloc_port_levelzero_la_SOURCES = \

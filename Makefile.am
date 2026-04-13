@@ -16,7 +16,8 @@ EXTRA_DIST = \
         README VERSION COPYING AUTHORS \
         config/hwloc_get_version.sh \
         config/distscript.sh \
-        config/libtool-big-sur-fixup.patch
+        config/libtool-big-sur-fixup.patch \
+        contrib/amdsmi/include/amd_smi/amdsmi.h
 
 SUBDIRS = include hwloc
 

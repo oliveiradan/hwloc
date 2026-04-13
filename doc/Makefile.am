@@ -35,6 +35,7 @@ BUILT_IMAGES = images/diagram.png images/diagram.eps
 
 EXTRA_DIST = \
         hwloc.doxy \
+        rocm-smi-to-amd-smi-api.md \
         README.sed \
         doxygen.cfg \
         images/diagram.fig \

@@ -1224,11 +1224,12 @@ char nvmlInit ();
     fi
     # don't add LIBS/CFLAGS/REQUIRES yet, depends on plugins
 
-    # RSMI support, rocm_smi64 is just library name and not related to 32/64 bits
+    # AMD SMI (libamd_smi): replaces deprecated ROCm SMI (librocm_smi64). Vendored
+    # copy of amdsmi.h lives under contrib/amdsmi/include; link against system libamd_smi.
     hwloc_rsmi_happy=no
     if test "x$enable_io" != xno && test "x$enable_rsmi" != "xno"; then
       echo
-      echo "**** RSMI configuration"
+      echo "**** AMD SMI configuration (hwloc rsmi component)"
 
       # Try to find the ROCm default path a specific ROCm version
       # Use --with-rocm-version first, or $ROCM_VERSION
@@ -1246,22 +1247,23 @@ char nvmlInit ();
         rocm_dir=/opt/rocm
         AC_MSG_NOTICE([using standard ROCm install path $rocm_dir ...])
       else
-        AC_MSG_NOTICE([assuming ROCm is installed in standard directories ...])
+        rocm_dir=
+        AC_MSG_NOTICE([assuming AMD SMI library is in the linker default path ...])
       fi
       fi
-      fi
-      if test "x$rocm_dir" != x; then
-         if test -d "$rocm_dir/include/rocm_smi"; then
-           HWLOC_RSMI_CPPFLAGS="-I$rocm_dir/include/"
-           HWLOC_RSMI_LDFLAGS="-L$rocm_dir/lib/"
-         else
-           # ROCm <5.2 only used its own rocm_smi/{include,lib} directories
-           HWLOC_RSMI_CPPFLAGS="-I$rocm_dir/rocm_smi/include/"
-           HWLOC_RSMI_LDFLAGS="-L$rocm_dir/rocm_smi/lib/"
-	 fi
       fi
 
-      # ROCM 6.4+ requires at least headers from /opt/amdgpu
+      HWLOC_RSMI_CPPFLAGS="-I\$(top_srcdir)/contrib/amdsmi/include"
+      HWLOC_RSMI_LDFLAGS=""
+      HWLOC_RSMI_LIBS=""
+      if test "x$rocm_dir" != x; then
+        if test -d "$rocm_dir/include"; then
+          HWLOC_RSMI_CPPFLAGS="$HWLOC_RSMI_CPPFLAGS -I$rocm_dir/include"
+          HWLOC_RSMI_LDFLAGS="$HWLOC_RSMI_LDFLAGS -L$rocm_dir/lib"
+        fi
+      fi
+
+      # ROCM 6.4+ may use headers/libs from /opt/amdgpu
       if test "x$with_amdgpu" != x -a "x$with_amdgpu" != xyes; then
         amdgpu_dir=$with_amdgpu
         AC_MSG_NOTICE([using custom AMDGPU install path $amdgpu_dir ...])
@@ -1270,28 +1272,37 @@ char nvmlInit ();
         AC_MSG_NOTICE([using standard AMDGPU install path $amdgpu_dir ...])
       fi
       if test "x$amdgpu_dir" -a -d "$amdgpu_dir/include"; then
-        HWLOC_RSMI_CPPFLAGS="$HWLOC_RSMI_CPPFLAGS -I$amdgpu_dir/include/"
-        HWLOC_RSMI_LDFLAGS="$HWLOC_RSMI_LDFLAGS -L$amdgpu_dir/lib/"
+        HWLOC_RSMI_CPPFLAGS="$HWLOC_RSMI_CPPFLAGS -I$amdgpu_dir/include"
+        HWLOC_RSMI_LDFLAGS="$HWLOC_RSMI_LDFLAGS -L$amdgpu_dir/lib"
       fi
 
       hwloc_rsmi_happy=yes
+      rsmi_cppflags_cfg="-I$srcdir/contrib/amdsmi/include"
+      if test "x$rocm_dir" != x && test -d "$rocm_dir/include"; then
+        rsmi_cppflags_cfg="$rsmi_cppflags_cfg -I$rocm_dir/include"
+      fi
+      if test "x$amdgpu_dir" -a -d "$amdgpu_dir/include"; then
+        rsmi_cppflags_cfg="$rsmi_cppflags_cfg -I$amdgpu_dir/include"
+      fi
       CPPFLAGS_save="$CPPFLAGS"
-      CPPFLAGS="$CPPFLAGS $HWLOC_RSMI_CPPFLAGS"
-      AC_CHECK_HEADERS([rocm_smi/rocm_smi.h], [
+      CPPFLAGS="$CPPFLAGS $rsmi_cppflags_cfg"
+      AC_CHECK_HEADERS([amd_smi/amdsmi.h], [
         LDFLAGS_save="$LDFLAGS"
         LDFLAGS="$LDFLAGS $HWLOC_RSMI_LDFLAGS"
         LIBS_save="$LIBS"
-        AC_CHECK_LIB([rocm_smi64],
-                     [rsmi_init],
-                     [AC_MSG_CHECKING([whether a program linked with -lrocm_smi64 can run])
-                      HWLOC_RSMI_LIBS="-lrocm_smi64"
+        AC_CHECK_LIB([amd_smi],
+                     [amdsmi_init],
+                     [AC_MSG_CHECKING([whether a program linked with -lamd_smi can run])
+                      HWLOC_RSMI_LIBS="-lamd_smi"
                       LIBS="$LIBS $HWLOC_RSMI_LIBS"
                       AC_RUN_IFELSE([
                         AC_LANG_PROGRAM([[
-#include <stdio.h>
-char rsmi_init(int);
+#include <stdint.h>
+#include <amd_smi/amdsmi.h>
 ]], [[
-return rsmi_init(0);
+if (amdsmi_init((uint64_t)AMDSMI_INIT_AMD_GPUS) != AMDSMI_STATUS_SUCCESS) return 1;
+if (amdsmi_shut_down() != AMDSMI_STATUS_SUCCESS) return 1;
+return 0;
 ]]
                         )],
                         [AC_MSG_RESULT([yes])
@@ -1299,14 +1310,13 @@ return rsmi_init(0);
                         [AC_MSG_RESULT([no])
                          hwloc_rsmi_warning=yes],
                         [AC_MSG_RESULT([don't know (cross-compiling)])])
-		      AC_CHECK_DECLS([rsmi_dev_partition_id_get],,[:],[[#include <rocm_smi/rocm_smi.h>]])
 		     ], [hwloc_rsmi_happy=no])
         LDFLAGS="$LDFLAGS_save"
         LIBS="$LIBS_save"
       ], [hwloc_rsmi_happy=no])
       CPPFLAGS="$CPPFLAGS_save"
 
-      echo "**** end of RSMI configuration"
+      echo "**** end of AMD SMI configuration"
     fi
     AC_SUBST(HWLOC_RSMI_CPPFLAGS)
     AC_SUBST(HWLOC_RSMI_LDFLAGS)
@@ -1317,10 +1327,14 @@ return rsmi_init(0);
       AC_MSG_WARN([find appropriate support])
       AC_MSG_ERROR([Cannot continue])])
     if test "x$hwloc_rsmi_happy" = "xyes"; then
-      AC_DEFINE([HWLOC_HAVE_RSMI], [1], [Define to 1 if you have the `RSMI' library.])
+      AC_DEFINE([HWLOC_HAVE_RSMI], [1], [Define to 1 if you have the AMD SMI library for the rsmi-named component.])
       AC_SUBST([HWLOC_HAVE_RSMI], [1])
       hwloc_components="$hwloc_components rsmi"
       hwloc_rsmi_component_maybeplugin=1
+      HWLOC_LIBS="$HWLOC_LIBS $HWLOC_RSMI_LIBS"
+      HWLOC_LDFLAGS="$HWLOC_LDFLAGS $HWLOC_RSMI_LDFLAGS"
+      HWLOC_CFLAGS="$HWLOC_CFLAGS $HWLOC_RSMI_CPPFLAGS $HWLOC_RSMI_CFLAGS"
+      HWLOC_REQUIRES="$HWLOC_RSMI_REQUIRES $HWLOC_REQUIRES"
     else
       AC_SUBST([HWLOC_HAVE_RSMI], [0])
     fi
@@ -1714,11 +1728,7 @@ return clGetDeviceIDs(0, 0, 0, NULL, NULL);
            HWLOC_REQUIRES="$HWLOC_NVML_REQUIRES $HWLOC_REQUIRES"
            AC_DEFINE([HWLOC_NVML_COMPONENT_BUILTIN], 1, [Define if the NVML component is built statically inside libhwloc])])
     AS_IF([test "$hwloc_rsmi_component" = "static"],
-          [HWLOC_LIBS="$HWLOC_LIBS $HWLOC_RSMI_LIBS"
-           HWLOC_LDFLAGS="$HWLOC_LDFLAGS $HWLOC_RSMI_LDFLAGS"
-           HWLOC_CFLAGS="$HWLOC_CFLAGS $HWLOC_RSMI_CPPFLAGS $HWLOC_RSMI_CFLAGS"
-           HWLOC_REQUIRES="$HWLOC_RSMI_REQUIRES $HWLOC_REQUIRES"
-           AC_DEFINE([HWLOC_RSMI_COMPONENT_BUILTIN], 1, [Define if the RSMI component is built statically inside libhwloc])])
+          [AC_DEFINE([HWLOC_RSMI_COMPONENT_BUILTIN], 1, [Define if the RSMI component is built statically inside libhwloc])])
     AS_IF([test "$hwloc_levelzero_component" = "static"],
           [HWLOC_LIBS="$HWLOC_LIBS $HWLOC_LEVELZERO_LIBS"
            HWLOC_LDFLAGS="$HWLOC_LDFLAGS $HWLOC_LEVELZERO_LDFLAGS"
